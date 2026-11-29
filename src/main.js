@@ -17,6 +17,7 @@ import {
     Skeleton, Slider, Tag, Textarea, Toast, ToggleSwitch, Tooltip
 } from 'primevue';
 import {iamStore} from '@/iam/application/iam.store.js';
+import {accessToken} from '@/shared/infrastructure/access-token.js';
 import {registerNotificationEventHandlers} from '@/notification/application/notification-event-handlers.js';
 
 const primeUiLicenseKey = import.meta.env.VITE_PRIME_UI_LICENSE_KEY;
@@ -35,6 +36,13 @@ const VeygoPreset = definePreset(Material, {
 });
 
 iamStore.restoreSession();
+// An expired or invalid JWT (401) ends the session and sends the user to sign in again.
+accessToken.onUnauthorized(() => {
+    if (!iamStore.isSignedIn) return;
+    const redirect = router.currentRoute.value.fullPath;
+    iamStore.signOut();
+    router.push({name: 'sign-in', query: {redirect, expired: '1'}});
+});
 registerNotificationEventHandlers();
 
 createApp(App)
