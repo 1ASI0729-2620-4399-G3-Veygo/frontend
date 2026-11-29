@@ -1,3 +1,5 @@
+import {accessToken} from '@/shared/infrastructure/access-token.js';
+
 /**
  * Axios response interceptor that centralizes technical error handling.
  *
@@ -27,7 +29,10 @@ export const errorInterceptor = {
 
         if (error.response) {
             console.error('Status:', error.response.status, 'Data:', error.response.data);
-            message = error.response.data?.message || `Error ${error.response.status}: ${error.response.statusText}`;
+            message = error.response.data?.detail || error.response.data?.message || `Error ${error.response.status}: ${error.response.statusText}`;
+            // A 401 on a private endpoint means the token expired or is invalid: end the session.
+            const isSignIn = error.config?.url?.endsWith('/tokens');
+            if (error.response.status === 401 && accessToken.get() && !isSignIn) accessToken.notifyUnauthorized();
         } else if (error.request) {
             console.error('Request:', error.request);
             message = 'The Veygo service is not responding. Please try again later.';

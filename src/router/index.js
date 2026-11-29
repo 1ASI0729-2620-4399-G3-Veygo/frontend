@@ -1,5 +1,6 @@
 import {createRouter, createWebHistory} from 'vue-router';
 import {iamStore} from '@/iam/application/iam.store.js';
+import {accessToken} from '@/shared/infrastructure/access-token.js';
 import {UserRole} from '@/iam/domain/model/user-role.js';
 import Layout from '@/shared/presentation/components/layout.vue';
 
@@ -76,7 +77,7 @@ const router = createRouter({
 router.beforeEach(to => {
   if (to.meta.public) return true;
   const user = iamStore.currentUser;
-  if (!user) return {name: 'sign-in', query: {redirect: to.fullPath}};
+  if (!user || !accessToken.get()) return {name: 'sign-in', query: {redirect: to.fullPath}};
   if (to.meta.role && to.meta.role !== user.role) return homeRouteFor(user);
   return true;
 });

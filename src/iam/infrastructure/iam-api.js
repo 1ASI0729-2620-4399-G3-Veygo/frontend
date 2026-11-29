@@ -2,48 +2,42 @@ import {BaseApi} from '@/shared/infrastructure/base-api.js';
 import {BaseEndpoint} from '@/shared/infrastructure/base-endpoint.js';
 
 const usersEndpointPath = import.meta.env.VITE_USERS_ENDPOINT_PATH;
+const tokensEndpointPath = import.meta.env.VITE_TOKENS_ENDPOINT_PATH;
 
 /**
  * RESTful API client for the Identity and Access Management (IAM) bounded context.
  *
  * @remarks
- * In Sprint 2 authentication is simulated against the Fake API (json-server) by querying
- * users by credentials. It will be replaced by the sign-in / sign-up endpoints of the
- * ASP.NET Core Web Services, keeping the same method signatures.
+ * Talks to the Veygo ASP.NET Core Web Services: sign-up (`POST /users`), sign-in
+ * (`POST /tokens`, returns the user and a JWT) and account management. Private endpoints
+ * receive the token through the Bearer header added by {@link BaseApi}.
  */
 export class IamApi extends BaseApi {
     /** @type {BaseEndpoint} */
     #usersEndpoint;
+    /** @type {BaseEndpoint} */
+    #tokensEndpoint;
 
     constructor() {
         super();
         this.#usersEndpoint = new BaseEndpoint(this, usersEndpointPath);
+        this.#tokensEndpoint = new BaseEndpoint(this, tokensEndpointPath);
     }
 
     /**
-     * Finds the user that matches the given credentials.
+     * Signs in with the given credentials.
      *
      * @param {import('./iam-resources.js').SignInRequest} request - The credentials.
-     * @returns {Promise<import('axios').AxiosResponse>}
+     * @returns {Promise<import('axios').AxiosResponse>} Response whose body is `{user, token}`.
      */
     signIn(request) {
-        return this.#usersEndpoint.getAll({email: request.email, password: request.password});
-    }
-
-    /**
-     * Finds users by email (used to avoid duplicated accounts).
-     *
-     * @param {string} email - The email to look for.
-     * @returns {Promise<import('axios').AxiosResponse>}
-     */
-    getUsersByEmail(email) {
-        return this.#usersEndpoint.getAll({email});
+        return this.#tokensEndpoint.create({email: request.email, password: request.password});
     }
 
     /**
      * Creates a new user account.
      *
-     * @param {Object} resource - The user resource to persist.
+     * @param {Object} resource - The sign-up resource.
      * @returns {Promise<import('axios').AxiosResponse>}
      */
     signUp(resource) {
@@ -51,7 +45,7 @@ export class IamApi extends BaseApi {
     }
 
     /**
-     * Retrieves a user by identifier.
+     * Retrieves a user by identifier (full profile for the signed-in user, public profile for others).
      *
      * @param {number} id - The user identifier.
      * @returns {Promise<import('axios').AxiosResponse>}
@@ -61,18 +55,7 @@ export class IamApi extends BaseApi {
     }
 
     /**
-     * Checks a user's current password (Fake API: query by id and password).
-     *
-     * @param {number} id - The user identifier.
-     * @param {string} password - The password to check.
-     * @returns {Promise<import('axios').AxiosResponse>}
-     */
-    verifyPassword(id, password) {
-        return this.#usersEndpoint.getAll({id, password});
-    }
-
-    /**
-     * Partially updates a user (profile data, preferences, photo or password).
+     * Partially updates the signed-in user (profile data, preferences or photo).
      *
      * @param {number} id - The user identifier.
      * @param {Object} changes - The fields to change.
@@ -83,7 +66,21 @@ export class IamApi extends BaseApi {
     }
 
     /**
-     * Deletes a user account.
+     * Changes the password of the signed-in user.
+     *
+     * @param {number} id - The user identifier.
+     * @param {import('./iam-resources.js').ChangePasswordRequest} request - The current and the new password.
+     * @returns {Promise<import('axios').AxiosResponse>}
+     */
+    changePassword(id, request) {
+        return this.http.put(`${usersEndpointPath}/${id}/password`, {
+            currentPassword: request.currentPassword,
+            newPassword: request.newPassword
+        });
+    }
+
+    /**
+     * Deletes the account of the signed-in user.
      *
      * @param {number} id - The user identifier.
      * @returns {Promise<import('axios').AxiosResponse>}

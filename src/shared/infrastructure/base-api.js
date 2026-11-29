@@ -1,5 +1,6 @@
 import axios from 'axios';
 import {errorInterceptor} from '@/shared/infrastructure/error.interceptor.js';
+import {accessToken} from '@/shared/infrastructure/access-token.js';
 
 const veygoApiUrl = import.meta.env.VITE_VEYGO_API_URL;
 
@@ -8,7 +9,8 @@ const veygoApiUrl = import.meta.env.VITE_VEYGO_API_URL;
  *
  * @remarks
  * Owns a pre-configured Axios instance pointing to the Veygo API, with the shared
- * error interceptor applied. Context APIs extend it and expose their endpoints.
+ * error interceptor applied. Every request sends the JWT of the signed-in user in the
+ * `Authorization: Bearer` header. Context APIs extend it and expose their endpoints.
  */
 export class BaseApi {
     /** @type {import('axios').AxiosInstance} */
@@ -16,11 +18,18 @@ export class BaseApi {
 
     /**
      * Creates a new BaseApi instance.
+     *
+     * @param {string} [baseUrl] - Base URL of the API (defaults to VITE_VEYGO_API_URL).
      */
-    constructor() {
+    constructor(baseUrl = veygoApiUrl) {
         this.#http = axios.create({
-            baseURL: veygoApiUrl,
+            baseURL: baseUrl,
             headers: {'Content-Type': 'application/json'}
+        });
+        this.#http.interceptors.request.use(config => {
+            const token = accessToken.get();
+            if (token) config.headers.Authorization = `Bearer ${token}`;
+            return config;
         });
         this.#http.interceptors.response.use(errorInterceptor.onResponse, errorInterceptor.onError);
     }
