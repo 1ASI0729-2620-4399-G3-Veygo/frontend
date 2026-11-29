@@ -4,19 +4,17 @@ import {ReviewAssembler} from '@/reputation/infrastructure/review.assembler.js';
 import {Review} from '@/reputation/domain/model/review.entity.js';
 import {ReputationSummary} from '@/reputation/domain/model/reputation-summary.js';
 import {FleetApi} from '@/fleet/infrastructure/fleet-api.js';
-import {IamApi} from '@/iam/infrastructure/iam-api.js';
 import {domainEventBus, DomainEvents} from '@/shared/application/domain-event-bus.js';
 
 const reputationApi = new ReputationApi();
 const fleetApi = new FleetApi();
-const iamApi = new IamApi();
 
 /**
  * Application service (store) for the Reputation bounded context.
  *
  * @remarks
  * Loads the reviews received by an owner or written by a renter, publishes new reviews
- * and keeps the denormalized rating of the vehicle and the owner up to date.
+ * and keeps the denormalized rating of the vehicle up to date (the owner's rating is calculated by the backend).
  */
 export const reputationStore = reactive({
     /** @type {Review[]} Reviews received by the signed-in owner. */
@@ -100,14 +98,11 @@ export const reputationStore = reactive({
             .then(response => {
                 const created = ReviewAssembler.toEntityFromResource(response.data);
                 this.renterReviews.unshift(created);
-                return Promise.all([reputationApi.getReviews({vehicleId: created.vehicleId}), reputationApi.getReviews({ownerId: created.ownerId})])
-                    .then(([vehicleResponse, ownerResponse]) => {
+                return reputationApi.getReviews({vehicleId: created.vehicleId})
+                    .then(vehicleResponse => {
                         const vehicleSummary = new ReputationSummary(ReviewAssembler.toEntitiesFromResponse(vehicleResponse));
-                        const ownerSummary = new ReputationSummary(ReviewAssembler.toEntitiesFromResponse(ownerResponse));
-                        return Promise.all([
-                            fleetApi.patchVehicle(created.vehicleId, {rating: vehicleSummary.roundedAverage, reviewsCount: vehicleSummary.count}),
-                            iamApi.updateUser(created.ownerId, {rating: ownerSummary.roundedAverage, reviewsCount: ownerSummary.count})
-                        ]);
+                        // The owner's rating is recalculated by the backend (IAM) when the review is created.
+                        return fleetApi.patchVehicle(created.vehicleId, {rating: vehicleSummary.roundedAverage, reviewsCount: vehicleSummary.count});
                     })
                     .then(() => {
                         domainEventBus.publish(DomainEvents.REVIEW_PUBLISHED, {review: created});

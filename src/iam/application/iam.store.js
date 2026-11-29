@@ -2,6 +2,7 @@ import {reactive} from 'vue';
 import {IamApi} from '@/iam/infrastructure/iam-api.js';
 import {UserAssembler} from '@/iam/infrastructure/user.assembler.js';
 import {sessionStorageService} from '@/iam/infrastructure/session-storage.js';
+import {accessToken} from '@/shared/infrastructure/access-token.js';
 import {applyDarkMode} from '@/shared/presentation/theme.js';
 
 const iamApi = new IamApi();
@@ -31,17 +32,22 @@ export const iamStore = reactive({
      */
     restoreSession() {
         const session = sessionStorageService.load();
-        if (!session) return;
+        if (!session || !accessToken.get()) {
+            sessionStorageService.clear();
+            accessToken.clear();
+            return;
+        }
         try {
             this.currentUser = UserAssembler.toEntityFromResource(session);
             applyDarkMode(this.currentUser.preferences.darkMode);
         } catch (error) {
             sessionStorageService.clear();
+            accessToken.clear();
         }
     },
 
     /**
-     * Signs in with email and password.
+     * Signs in with email and password and keeps the JWT returned by the API.
      *
      * @param {import('@/iam/infrastructure/iam-resources.js').SignInRequest} request - The credentials.
      * @returns {Promise<import('@/iam/domain/model/user.entity.js').User>} The signed-in user.
@@ -50,8 +56,8 @@ export const iamStore = reactive({
         this.errors = [];
         return iamApi.signIn({email: request.email.trim().toLowerCase(), password: request.password})
             .then(response => {
-                const [user] = UserAssembler.toEntitiesFromResponse(response);
-                if (!user) throw 'errors.invalid-credentials';
+                const user = UserAssembler.toEntityFromResource(response.data.user);
+                accessToken.set(response.data.token);
                 this.startSession(user);
                 return user;
             })
@@ -69,13 +75,12 @@ export const iamStore = reactive({
      */
     signUp(request) {
         this.errors = [];
-        return iamApi.getUsersByEmail(request.email.trim().toLowerCase())
+        const email = request.email.trim().toLowerCase();
+        return iamApi.signUp(UserAssembler.toResourceFromSignUpRequest(request))
+            .then(() => iamApi.signIn({email, password: request.password}))
             .then(response => {
-                if (response.data.length > 0) throw 'errors.email-already-registered';
-                return iamApi.signUp(UserAssembler.toResourceFromSignUpRequest(request));
-            })
-            .then(response => {
-                const user = UserAssembler.toEntityFromResource(response.data);
+                const user = UserAssembler.toEntityFromResource(response.data.user);
+                accessToken.set(response.data.token);
                 this.startSession(user);
                 return user;
             })
@@ -90,7 +95,9 @@ export const iamStore = reactive({
      */
     signOut() {
         this.currentUser = null;
+        this.usersById.clear();
         sessionStorageService.clear();
+        accessToken.clear();
         applyDarkMode(false);
     },
 
@@ -105,13 +112,7 @@ export const iamStore = reactive({
             fullName: request.fullName.trim(), email: request.email.trim().toLowerCase(), phone: request.phone.trim(),
             birthDate: request.birthDate, address: request.address.trim(), district: request.district, bio: request.bio.trim()
         };
-        const emailChanged = changes.email !== this.currentUser.email;
-        const check = emailChanged
-            ? iamApi.getUsersByEmail(changes.email).then(response => {
-                if (response.data.length > 0) throw 'errors.email-already-registered';
-            })
-            : Promise.resolve();
-        return check.then(() => this.patchCurrentUser(changes));
+        return this.patchCurrentUser(changes);
     },
 
     /**
@@ -137,17 +138,18 @@ export const iamStore = reactive({
     },
 
     /**
-     * Changes the password after checking the current one.
+     * Changes the password (the API checks the current one).
      *
      * @param {import('@/iam/infrastructure/iam-resources.js').ChangePasswordRequest} request - The passwords.
      * @returns {Promise<import('@/iam/domain/model/user.entity.js').User>}
      */
     changePassword(request) {
         if (request.newPassword.length < 8) return Promise.reject('errors.password-length');
-        return iamApi.verifyPassword(this.currentUser.id, request.currentPassword)
+        return iamApi.changePassword(this.currentUser.id, request)
             .then(response => {
-                if (response.data.length === 0) throw 'errors.wrong-current-password';
-                return this.patchCurrentUser({password: request.newPassword, passwordUpdatedAt: new Date().toISOString()});
+                const user = UserAssembler.toEntityFromResource(response.data);
+                this.startSession(user);
+                return user;
             });
     },
 
