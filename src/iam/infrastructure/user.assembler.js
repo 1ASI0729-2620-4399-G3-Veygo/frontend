@@ -32,7 +32,7 @@ export class UserAssembler {
     }
 
     /**
-     * Builds the user resource to persist from a sign-up request.
+     * Builds the sign-up resource expected by `POST /users` (the API sets the rest of the fields).
      *
      * @param {import('./iam-resources.js').SignUpRequest} request - The sign-up data.
      * @returns {Object} The resource for the API.
@@ -43,23 +43,11 @@ export class UserAssembler {
             email: request.email.trim().toLowerCase(),
             password: request.password,
             role: request.role,
-            phone: request.phone || '',
+            phone: request.phone || null,
             documentNumber: request.documentNumber,
-            driverLicense: request.driverLicenseNumber
-                ? {number: request.driverLicenseNumber.trim(), category: 'A-I', issuedAt: '', expiresAt: '', verified: false}
-                : null,
+            driverLicenseNumber: request.driverLicenseNumber ? request.driverLicenseNumber.trim() : null,
             district: request.district,
-            ownerType: request.ownerType || '',
-            photoUrl: '',
-            identityVerified: false,
-            rating: 0,
-            reviewsCount: 0,
-            createdAt: new Date().toISOString(),
-            birthDate: '',
-            address: '',
-            bio: '',
-            passwordUpdatedAt: new Date().toISOString(),
-            preferences: {notifications: true, promotions: true, twoFactor: false, darkMode: false}
+            ownerType: request.ownerType || null
         };
     }
 

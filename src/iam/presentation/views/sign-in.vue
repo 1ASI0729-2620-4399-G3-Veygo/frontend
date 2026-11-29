@@ -1,5 +1,5 @@
 <script setup>
-import {reactive, ref} from 'vue';
+import {onMounted, reactive, ref} from 'vue';
 import {useI18n} from 'vue-i18n';
 import {useRoute, useRouter} from 'vue-router';
 import {iamStore} from '@/iam/application/iam.store.js';
@@ -18,6 +18,11 @@ const {translateOrKeep} = useFormatting();
 const form = reactive({email: '', password: ''});
 const submitting = ref(false);
 const errorMessage = ref('');
+
+// The session ended because the token expired.
+onMounted(() => {
+  if (route.query.expired) errorMessage.value = t('errors.session-expired');
+});
 
 /**
  * Validates the form and signs in; redirects to the requested page or the role home.

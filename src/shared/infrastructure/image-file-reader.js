@@ -5,7 +5,7 @@ const maxFileBytes = 10 * 1024 * 1024;
  * Infrastructure helper that turns an image file chosen by the user into a compressed data URL.
  *
  * @remarks
- * In Sprint 2 the Fake API has no file storage, so images are resized in the browser
+ * The API stores photos as text (data URLs), so images are resized in the browser
  * (canvas) and stored as data URLs. When the Web Services are deployed this helper will
  * be replaced by an upload to cloud storage returning the public URL.
  *
